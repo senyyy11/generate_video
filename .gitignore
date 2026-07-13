@@ -1,0 +1,16 @@
+.venv/
+.cache/
+tmp/
+logs/*.log
+secrets/*
+!secrets/.gitkeep
+!secrets/.env.example
+data/app.db*
+data/research/*
+!data/research/.gitkeep
+data/videos/*
+!data/videos/.gitkeep
+*.mp4
+__pycache__/
+*.py[cod]
+.pytest_cache/

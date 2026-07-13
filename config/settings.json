@@ -1,0 +1,7 @@
+{
+  "timezone": "Asia/Shanghai",
+  "mail_access": "IMAP read-only",
+  "provider_order": ["qq", "gmail"],
+  "candidate_window_days": 1,
+  "max_email_candidates": 20
+}

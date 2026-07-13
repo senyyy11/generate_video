@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AlphaSignal Research</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <header><span class="eyebrow">AI NEWS INTELLIGENCE</span><h1>把一条新闻，研究透彻。</h1><p>定位 AlphaSignal 邮件，核实原始信息，并生成可追溯的中文研究报告。</p></header>
+    <section class="panel">
+      <div id="setup" class="setup"></div>
+      <form id="form">
+        <label>邮件日期<input id="date" name="date" type="date" required></label>
+        <label>新闻题目<input id="title" name="title" type="text" minlength="2" maxlength="500" placeholder="输入你感兴趣的新闻题目" required></label>
+        <label class="check"><input id="force" type="checkbox"> 忽略已有结果，重新研究</label>
+        <button type="submit">开始研究 <span>→</span></button>
+      </form>
+    </section>
+    <section id="result" class="panel result hidden" aria-live="polite">
+      <div class="status"><span id="stage">准备中</span><strong id="progress">0%</strong></div>
+      <div class="bar"><i id="bar"></i></div>
+      <p id="message"></p>
+      <div id="candidates"></div>
+      <div id="saved" class="saved hidden">
+        <strong>已自动保存到当前项目</strong>
+        <p id="saved-path"></p>
+        <button id="copy-path" class="secondary" type="button">复制保存路径</button>
+      </div>
+      <div id="files" class="files"></div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

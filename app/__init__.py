@@ -1,0 +1,2 @@
+"""AlphaSignal research application."""
+
