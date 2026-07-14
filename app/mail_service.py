@@ -166,6 +166,24 @@ def extract_candidates(message: dict[str, Any]) -> list[Candidate]:
         soup = BeautifulSoup(body, "html.parser")
         for unwanted in soup.select("footer, nav, [class*=unsubscribe], [class*=sponsor], [class*=advert]"):
             unwanted.decompose()
+
+        # AlphaSignal's Deep Dive template renders the actual story title as
+        # <td class="h1"><span>...</span></td>; it is deliberately not a
+        # hyperlink. Extract prominent headings first and attach the text from
+        # their nearest self-contained story block. Link-only extraction would
+        # otherwise mistake inline citations and advertisements for stories.
+        for heading in soup.select("td.h1, h1, h2, h3, [role=heading]"):
+            title = " ".join(heading.get_text(" ", strip=True).split())
+            if not _valid_story_title(title):
+                continue
+            container = _nearest_story_container(heading, title)
+            summary = " ".join(container.get_text(" ", strip=True).split())
+            heading_link = heading.find("a", href=True)
+            url = html.unescape(heading_link["href"]) if heading_link else ""
+            candidates.append(Candidate(title=title, summary=summary[:16000], url=url))
+
+        # Other AlphaSignal templates use linked story titles. Keep these as a
+        # compatibility fallback, but they no longer have to carry Deep Dive.
         for link in soup.find_all("a", href=True):
             title = " ".join(link.get_text(" ", strip=True).split())
             href = html.unescape(link["href"])
@@ -177,14 +195,54 @@ def extract_candidates(message: dict[str, Any]) -> list[Candidate]:
         pattern = re.compile(r"(?P<title>[^\n]{8,180})\s*\n(?P<url>https?://\S+)")
         for match in pattern.finditer(body):
             candidates.append(Candidate(title=match["title"].strip(), url=match["url"].rstrip(").,>")))
-    deduped: dict[tuple[str, str], Candidate] = {}
+    deduped: dict[str, Candidate] = {}
     for item in candidates:
-        deduped[(item.title.casefold(), item.url)] = item
+        key = _candidate_title_key(item.title)
+        existing = deduped.get(key)
+        if existing is None:
+            deduped[key] = item
+            continue
+        # Responsive email markup may repeat the same story with different
+        # tracking URLs, while a separate "▸ title" link points to the full
+        # heading block. Keep the richest body and borrow the URL if needed.
+        richer = item if len(item.summary) > len(existing.summary) else existing
+        url = richer.url or item.url or existing.url
+        deduped[key] = richer.model_copy(update={"url": url})
     return list(deduped.values())
 
 
-def _valid_story_link(title: str, href: str) -> bool:
-    if len(title) < 8 or not href.startswith(("http://", "https://")):
+def _nearest_story_container(heading: Any, title: str) -> Any:
+    """Find the smallest ancestor that includes meaningful story body text."""
+    minimum_length = len(title) + 120
+    fallback = heading
+    for parent in heading.parents:
+        if getattr(parent, "name", None) not in {"article", "table", "td", "li", "div", "section"}:
+            continue
+        fallback = parent
+        text = " ".join(parent.get_text(" ", strip=True).split())
+        if len(text) >= minimum_length:
+            return parent
+    return fallback
+
+
+def _candidate_title_key(title: str) -> str:
+    value = html.unescape(title).strip()
+    value = re.sub(r"^(?:(?:[▸►▶•·→]+)|(?:\d{1,2}[.)]))\s*", "", value)
+    value = re.sub(r"[^\w\u4e00-\u9fff]+", " ", value.casefold(), flags=re.UNICODE)
+    return " ".join(value.split())
+
+
+def _valid_story_title(title: str) -> bool:
+    if len(title) < 8 or len(title) > 500:
         return False
-    blocked = ("unsubscribe", "manage preferences", "view in browser", "privacy", "advertise", "subscribe")
+    blocked = (
+        "unsubscribe", "manage preferences", "view in browser", "privacy", "advertise", "subscribe",
+        "signup", "work with us", "follow on x", "awesome decent not great",
+    )
     return not any(term in title.casefold() for term in blocked)
+
+
+def _valid_story_link(title: str, href: str) -> bool:
+    if not _valid_story_title(title) or not href.startswith(("http://", "https://")):
+        return False
+    return True

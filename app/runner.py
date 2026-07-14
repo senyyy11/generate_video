@@ -9,7 +9,7 @@ from app.config import Settings
 from app.db import Database
 from app.mail_service import ImapMailService, MailAccount, extract_candidates
 from app.matching import confident_match, rank_candidates
-from app.output import write_result
+from app.output import result_folder, write_result
 from app.paths import ROOT
 from app.research_service import ResearchService, result_document
 
@@ -44,28 +44,43 @@ class TaskRunner:
                 )
                 return
             self.db.update(task_id, stage="web_research", progress=55)
-            content = ResearchService(
+            research = ResearchService(
                 self.settings.openrouter_api_key,
                 self.settings.openrouter_model,
                 self.settings.openrouter_base_url,
             ).research(
-                task["requested_title"], match
+                task["requested_title"], match, artifact_dir=result_folder(task)
             )
             self.db.update(task_id, stage="validating", progress=85)
-            document = result_document(task, email, match, content)
-            markdown_path, json_path = write_result(document, content)
+            document = result_document(task, email, match, research)
+            markdown_path, json_path = write_result(document, research.markdown)
             self.db.update(
                 task_id,
                 status="completed",
                 stage="completed",
                 progress=100,
-                summary=content.one_sentence_summary,
+                summary=research.content.one_sentence_summary,
                 markdown_path=str(markdown_path.relative_to(ROOT)),
                 json_path=str(json_path.relative_to(ROOT)),
+                workflow_stage="document_ready",
+                video_status="not_started",
+                video_progress=0,
             )
         except Exception as exc:
             logger.exception("Research task %s failed: %s", task_id, type(exc).__name__)
-            self.db.update(task_id, status="failed", stage="failed", progress=100, error=str(exc)[:1000])
+            error = str(exc)
+            failed_task = self.db.get(task_id)
+            if failed_task:
+                folder = result_folder(failed_task)
+                raw_files = [
+                    path for path in (
+                        folder / "research_response_raw.json",
+                    ) if path.exists()
+                ]
+                if raw_files:
+                    relative = "、".join(str(path.relative_to(ROOT)) for path in raw_files)
+                    error += f" 原始付费响应已保存在：{relative}"
+            self.db.update(task_id, status="failed", stage="failed", progress=100, error=error[:1000])
 
     def _find_in_mailboxes(self, task: dict):
         accounts = [

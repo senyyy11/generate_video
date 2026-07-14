@@ -23,6 +23,13 @@ CREATE TABLE IF NOT EXISTS tasks (
   markdown_path TEXT,
   json_path TEXT,
   candidates_json TEXT NOT NULL DEFAULT '[]',
+  workflow_stage TEXT NOT NULL DEFAULT 'research',
+  video_status TEXT NOT NULL DEFAULT 'not_started',
+  video_progress INTEGER NOT NULL DEFAULT 0,
+  video_error TEXT,
+  video_plan_path TEXT,
+  video_script_mode TEXT,
+  video_path TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -37,6 +44,24 @@ class Database:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as con:
             con.executescript(SCHEMA)
+            self._migrate(con)
+
+    @staticmethod
+    def _migrate(con: sqlite3.Connection) -> None:
+        """Add workflow columns to databases created by earlier versions."""
+        existing = {row[1] for row in con.execute("PRAGMA table_info(tasks)")}
+        columns = {
+            "workflow_stage": "TEXT NOT NULL DEFAULT 'research'",
+            "video_status": "TEXT NOT NULL DEFAULT 'not_started'",
+            "video_progress": "INTEGER NOT NULL DEFAULT 0",
+            "video_error": "TEXT",
+            "video_plan_path": "TEXT",
+            "video_script_mode": "TEXT",
+            "video_path": "TEXT",
+        }
+        for name, definition in columns.items():
+            if name not in existing:
+                con.execute(f"ALTER TABLE tasks ADD COLUMN {name} {definition}")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -65,7 +90,11 @@ class Database:
     def update(self, task_id: str, **fields: Any) -> None:
         if not fields:
             return
-        allowed = {"status", "stage", "progress", "error", "summary", "markdown_path", "json_path", "candidates_json"}
+        allowed = {
+            "status", "stage", "progress", "error", "summary", "markdown_path", "json_path", "candidates_json",
+            "workflow_stage", "video_status", "video_progress", "video_error", "video_plan_path",
+            "video_script_mode", "video_path",
+        }
         unknown = set(fields) - allowed
         if unknown:
             raise ValueError(f"Unsupported task fields: {unknown}")
@@ -87,6 +116,38 @@ class Database:
             ).fetchone()
         return self._row(row)
 
+    def recent(self, limit: int = 20) -> list[dict[str, Any]]:
+        limit = min(100, max(1, int(limit)))
+        with self.connect() as con:
+            rows = con.execute(
+                "SELECT * FROM tasks WHERE status!='cleaned' ORDER BY updated_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [self._row(row) for row in rows if row is not None]
+
+    def all_tasks(self) -> list[dict[str, Any]]:
+        with self.connect() as con:
+            rows = con.execute("SELECT * FROM tasks").fetchall()
+        return [self._row(row) for row in rows if row is not None]
+
+    def mark_cleaned(self, task_ids: set[str]) -> None:
+        for task_id in task_ids:
+            self.update(
+                task_id,
+                status="cleaned",
+                stage="cleaned",
+                progress=100,
+                error=None,
+                markdown_path=None,
+                json_path=None,
+                workflow_stage="cleaned",
+                video_status="not_started",
+                video_progress=0,
+                video_error=None,
+                video_plan_path=None,
+                video_script_mode=None,
+                video_path=None,
+            )
+
     @staticmethod
     def _row(row: sqlite3.Row | None) -> dict[str, Any] | None:
         if row is None:
@@ -94,4 +155,3 @@ class Database:
         result = dict(row)
         result["candidates"] = json.loads(result.pop("candidates_json", "[]"))
         return result
-

@@ -3,32 +3,117 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AlphaSignal Research</title>
+  <title>今日 AI 看点 · 研究与视频工作台</title>
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/cleanup.css">
 </head>
 <body>
   <main>
-    <header><span class="eyebrow">AI NEWS INTELLIGENCE</span><h1>把一条新闻，研究透彻。</h1><p>定位 AlphaSignal 邮件，核实原始信息，并生成可追溯的中文研究报告。</p></header>
+    <header>
+      <span class="eyebrow">AI NEWS PRODUCTION WORKFLOW</span>
+      <h1>从一封新闻邮件，到一条可确认的视频。</h1>
+      <p>每个阶段都会保存到当前项目；只有你确认脚本并点击生成后，系统才会提交付费视频任务。</p>
+    </header>
+
+    <nav class="page-nav" aria-label="页面导航">
+      <button id="show-main-page" type="button">主页面</button>
+      <button id="show-cleanup-page" class="secondary" type="button">数据清理 <span id="cleanup-count" class="nav-count hidden">0</span></button>
+    </nav>
+
+    <div id="main-page">
+
+    <nav class="steps" aria-label="工作流进度">
+      <span data-step="research" class="active">1 邮件与研究</span>
+      <span data-step="document">2 确认文档</span>
+      <span data-step="full">3 确认场景</span>
+      <span data-step="concise">4 可选精简</span>
+      <span data-step="video">5 生成视频</span>
+    </nav>
+
     <section class="panel">
+      <div class="section-heading">
+        <div><span class="eyebrow">LOCAL WORK HISTORY</span><h2>继续之前的任务</h2></div>
+        <button id="refresh-history" class="secondary" type="button">刷新列表</button>
+      </div>
+      <p class="hint">直接打开本地保存的研究文档、完整脚本、精简脚本或视频状态，不会重新读取邮箱或联网研究。</p>
+      <div id="history-list"></div>
+    </section>
+
+    <section class="panel">
+      <h2>查找新闻并联网研究</h2>
       <div id="setup" class="setup"></div>
       <form id="form">
-        <label>邮件日期<input id="date" name="date" type="date" required></label>
-        <label>新闻题目<input id="title" name="title" type="text" minlength="2" maxlength="500" placeholder="输入你感兴趣的新闻题目" required></label>
+        <div class="form-grid">
+          <label>邮件日期<input id="date" name="date" type="date" required></label>
+          <label>新闻名称<input id="title" name="title" type="text" minlength="2" maxlength="500" placeholder="输入邮件中的新闻名称" required></label>
+        </div>
         <label class="check"><input id="force" type="checkbox"> 忽略已有结果，重新研究</label>
         <button type="submit">开始研究 <span>→</span></button>
       </form>
     </section>
-    <section id="result" class="panel result hidden" aria-live="polite">
+
+    <section id="result" class="panel hidden" aria-live="polite">
       <div class="status"><span id="stage">准备中</span><strong id="progress">0%</strong></div>
       <div class="bar"><i id="bar"></i></div>
       <p id="message"></p>
       <div id="candidates"></div>
       <div id="saved" class="saved hidden">
-        <strong>已自动保存到当前项目</strong>
-        <p id="saved-path"></p>
+        <strong>研究结果已自动保存到当前项目</strong>
+        <pre id="saved-path"></pre>
         <button id="copy-path" class="secondary" type="button">复制保存路径</button>
       </div>
       <div id="files" class="files"></div>
+    </section>
+
+    <section id="document-panel" class="panel hidden">
+      <div class="section-heading">
+        <div><span class="eyebrow">人工确认点 1</span><h2>检查并修改研究文档</h2></div>
+        <span id="document-state" class="badge">未保存修改</span>
+      </div>
+      <p class="hint">这里展示模型单次联网检索返回的 Markdown。修改后会在本地重新解析并同步更新 research.md 和 research.json，不会再次调用研究模型。解析警告不会阻止继续生成场景。</p>
+      <ul id="research-warnings" class="warning-list hidden"></ul>
+      <label>研究文档（Markdown）<textarea id="research-markdown" class="code-editor markdown-editor" spellcheck="false"></textarea></label>
+      <div class="actions">
+        <button id="save-document" class="secondary" type="button">保存文档修改</button>
+        <button id="confirm-document" type="button">确认文档并生成场景说明 →</button>
+      </div>
+    </section>
+
+    <section id="scene-panel" class="panel hidden">
+      <div class="section-heading">
+        <div><span class="eyebrow">人工确认点 2</span><h2 id="scene-title">检查视频场景说明</h2></div>
+        <span id="scene-mode" class="badge">完整版本</span>
+      </div>
+      <p id="scene-hint" class="hint">这里展示将实际提交给视频模型的旁白和画面提示词，修改后请先保存。</p>
+      <div id="scene-list"></div>
+      <div class="actions sticky-actions">
+        <button id="save-scenes" class="secondary" type="button">保存当前脚本</button>
+        <button id="back-full" class="secondary hidden" type="button">← 回退到未精简版本</button>
+        <button id="make-concise" type="button">精简视频脚本</button>
+        <button id="generate-video" class="danger" type="button">直接生成视频</button>
+      </div>
+    </section>
+
+    <section id="video-panel" class="panel hidden" aria-live="polite">
+      <div class="section-heading"><div><span id="video-eyebrow" class="eyebrow">付费执行阶段</span><h2 id="video-title">视频生成进度</h2></div><strong id="video-progress">0%</strong></div>
+      <div class="bar"><i id="video-bar"></i></div>
+      <p id="video-message"></p>
+      <div id="video-result"></div>
+    </section>
+    </div>
+
+    <section id="cleanup-page" class="panel hidden">
+      <div class="section-heading">
+        <div><span class="eyebrow">LOCAL DATA RETENTION</span><h2>清理过期数据</h2></div>
+        <button id="refresh-cleanup" class="secondary" type="button">重新扫描</button>
+      </div>
+      <p class="hint">系统按版本目录及其中所有文件的最后修改时间计算。超过 7 天未更新的研究文件和视频才会出现在这里；只有你勾选并确认后才会删除。</p>
+      <div id="cleanup-summary" class="saved"></div>
+      <label class="check cleanup-select-all"><input id="cleanup-select-all" type="checkbox" checked> 全选所有候选项</label>
+      <div id="cleanup-list"></div>
+      <div class="actions sticky-actions">
+        <button id="delete-selected" class="danger" type="button">删除已勾选内容</button>
+      </div>
     </section>
   </main>
   <script src="/static/app.js"></script>
